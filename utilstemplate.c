@@ -180,7 +180,7 @@ bool findKey(const char *book_id, const char *indexName,
             return false;
         }
 
-        /* Leemos hasta llegar al nodo que buscamos */
+        /* Leemos hasta llegar al nodo */
         for (i = 0; i <= nodeID; i++) {
             if (fread(&node, sizeof(Node), 1, f) != 1) {
                 fclose(f);
@@ -193,9 +193,9 @@ bool findKey(const char *book_id, const char *indexName,
         i = 0;
 
         while (i < PK_SIZE && comparison == 0) {
-            if (book_id[i] < node.bookid[i])
+            if (book_id[i] < node.book_id[i])
                 comparison = -1;
-            else if (book_id[i] > node.bookid[i])
+            else if (book_id[i] > node.book_id[i])
                 comparison = 1;
 
             i++;
@@ -215,7 +215,7 @@ bool findKey(const char *book_id, const char *indexName,
             nodeID = node.right;
     }
 
-    /* No encontramos la clave */
+    /* No hemos encontrado la clave */
     *nodeIDOrDataOffset = lastNodeID;
 
     fclose(f);
@@ -226,7 +226,118 @@ bool addIndexEntry(char * book_id,  int bookOffset, char const * indexName) {
     return true;
 }
 
-bool addTableEntry(Book * book, const char * dataName,
-                   const char * indexName) {
+
+bool addTableEntry(Book *book, const char *dataName,
+                   const char *indexName)
+{
+    FILE *f;
+    int nodeIDOrDataOffset;
+    int firstDeleted;
+    int nextDeleted;
+    int lenTitle;
+    int bookOffset;
+    char c;
+    int i;
+
+    if (!book || !dataName || !indexName || !book->title)
+        return false;
+
+    /* Comprobamos si el libro ya existe */
+    if (findKey(book->book_id, indexName, &nodeIDOrDataOffset))
+        return false;
+
+    lenTitle = (int) strlen(book->title);
+    book->title_len = (size_t) lenTitle;
+
+    /* Abrimos el fichero de datos */
+    f = fopen(dataName, "rb+");
+    if (!f)
+        return false;
+
+    /* Leemos la cabecera */
+    if (fread(&firstDeleted, sizeof(int), 1, f) != 1) {
+        fclose(f);
+        return false;
+    }
+
+    /* Si hay registros borrados */
+    if (firstDeleted != NO_DELETED_REGISTERS) {
+
+        bookOffset = firstDeleted;
+
+        /* Llegamos al primer registro borrado */
+        rewind(f);
+
+        for (i = 0; i < bookOffset; i++) {
+            if (fread(&c, sizeof(char), 1, f) != 1) {
+                fclose(f);
+                return false;
+            }
+        }
+
+        /* Leemos el siguiente registro borrado */
+        if (fread(&nextDeleted, sizeof(int), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
+
+        /* Actualizamos la cabecera */
+        rewind(f);
+
+        if (fwrite(&nextDeleted, sizeof(int), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
+
+    } else {
+
+        /* Si no hay registros borrados, calculamos el final */
+        bookOffset = sizeof(int);
+
+        rewind(f);
+
+        if (fread(&firstDeleted, sizeof(int), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
+
+        while (fread(&c, sizeof(char), 1, f) == 1)
+            bookOffset++;
+    }
+
+    /* Nos situamos donde vamos a escribir */
+    rewind(f);
+
+    for (i = 0; i < bookOffset; i++) {
+        if (fread(&c, sizeof(char), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
+    }
+
+    /* Escribimos el identificador */
+    if (fwrite(book->book_id, sizeof(char), PK_SIZE, f) != PK_SIZE) {
+        fclose(f);
+        return false;
+    }
+
+    /* Escribimos la longitud del título */
+    if (fwrite(&lenTitle, sizeof(int), 1, f) != 1) {
+        fclose(f);
+        return false;
+    }
+
+    /* Escribimos el título */
+    if (fwrite(book->title, sizeof(char), (size_t) lenTitle, f)
+        != (size_t) lenTitle) {
+        fclose(f);
+        return false;
+    }
+
+    fclose(f);
+
+    /* Añadir la entrada al índice */
+    /* Se completará cuando esté implementada addIndexEntry */
+
     return true;
 }
