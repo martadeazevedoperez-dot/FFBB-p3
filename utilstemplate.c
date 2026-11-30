@@ -65,7 +65,7 @@ bool createIndex(const char *indexName) {
     f = fopen(indexName, "rb");
     if(f){
 	    fclose(f);
-	    return true,
+	    return true;
     }
 
     f = fopen(indexName, "wb");
@@ -129,11 +129,89 @@ void printTree(size_t level, const char * indexName)
     
 }
 
-bool findKey(const char * book_id, const char *indexName,
-             int * nodeIDOrDataOffset)
- {
-     return true;
- }
+bool findKey(const char *book_id, const char *indexName,
+             int *nodeIDOrDataOffset)
+{
+    FILE *f;
+    int root;
+    int firstDeleted;
+    int nodeID;
+    int i;
+    int comparison;
+    Node node;
+    Node aux;
+
+    if (!book_id || !indexName || !nodeIDOrDataOffset)
+        return false;
+
+    *nodeIDOrDataOffset = NO_DELETED_REGISTERS;
+
+    f = fopen(indexName, "rb");
+    if (!f)
+        return false;
+
+    if (fread(&root, sizeof(int), 1, f) != 1 ||
+        fread(&firstDeleted, sizeof(int), 1, f) != 1) {
+        fclose(f);
+        return false;
+    }
+
+    nodeID = root;
+
+    while (nodeID != NO_DELETED_REGISTERS) {
+
+        if (nodeID < 0) {
+            fclose(f);
+            return false;
+        }
+
+        rewind(f);
+
+        if (fread(&root, sizeof(int), 1, f) != 1 ||
+            fread(&firstDeleted, sizeof(int), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
+
+        for (i = 0; i < nodeID; i++) {
+            if (fread(&aux, sizeof(Node), 1, f) != 1) {
+                fclose(f);
+                return false;
+            }
+        }
+
+        if (fread(&node, sizeof(Node), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
+
+        comparison = 0;
+        i = 0;
+
+        while (i < PK_SIZE && comparison == 0) {
+            if (book_id[i] < node.book_id[i])
+                comparison = -1;
+            else if (book_id[i] > node.book_id[i])
+                comparison = 1;
+
+            i++;
+        }
+
+        if (comparison == 0) {
+            *nodeIDOrDataOffset = node.offset;
+            fclose(f);
+            return true;
+        }
+
+        if (comparison < 0)
+            nodeID = node.left;
+        else
+            nodeID = node.right;
+    }
+
+    fclose(f);
+    return false;
+}
 
 bool addIndexEntry(char * book_id,  int bookOffset, char const * indexName) {
     return true;
