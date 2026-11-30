@@ -136,10 +136,10 @@ bool findKey(const char *book_id, const char *indexName,
     int root;
     int firstDeleted;
     int nodeID;
+    int lastNodeID;
     int i;
     int comparison;
     Node node;
-    Node aux;
 
     if (!book_id || !indexName || !nodeIDOrDataOffset)
         return false;
@@ -150,6 +150,7 @@ bool findKey(const char *book_id, const char *indexName,
     if (!f)
         return false;
 
+    /* Leemos la cabecera */
     if (fread(&root, sizeof(int), 1, f) != 1 ||
         fread(&firstDeleted, sizeof(int), 1, f) != 1) {
         fclose(f);
@@ -157,7 +158,9 @@ bool findKey(const char *book_id, const char *indexName,
     }
 
     nodeID = root;
+    lastNodeID = NO_DELETED_REGISTERS;
 
+    /* Buscamos mientras haya nodos que visitar */
     while (nodeID != NO_DELETED_REGISTERS) {
 
         if (nodeID < 0) {
@@ -165,49 +168,55 @@ bool findKey(const char *book_id, const char *indexName,
             return false;
         }
 
+        lastNodeID = nodeID;
+
+        /* Volvemos al principio del fichero */
         rewind(f);
 
+        /* Saltamos la cabecera */
         if (fread(&root, sizeof(int), 1, f) != 1 ||
             fread(&firstDeleted, sizeof(int), 1, f) != 1) {
             fclose(f);
             return false;
         }
 
-        for (i = 0; i < nodeID; i++) {
-            if (fread(&aux, sizeof(Node), 1, f) != 1) {
+        /* Leemos hasta llegar al nodo que buscamos */
+        for (i = 0; i <= nodeID; i++) {
+            if (fread(&node, sizeof(Node), 1, f) != 1) {
                 fclose(f);
                 return false;
             }
         }
 
-        if (fread(&node, sizeof(Node), 1, f) != 1) {
-            fclose(f);
-            return false;
-        }
-
+        /* Comparamos las claves */
         comparison = 0;
         i = 0;
 
         while (i < PK_SIZE && comparison == 0) {
-            if (book_id[i] < node.book_id[i])
+            if (book_id[i] < node.bookid[i])
                 comparison = -1;
-            else if (book_id[i] > node.book_id[i])
+            else if (book_id[i] > node.bookid[i])
                 comparison = 1;
 
             i++;
         }
 
+        /* Hemos encontrado la clave */
         if (comparison == 0) {
             *nodeIDOrDataOffset = node.offset;
             fclose(f);
             return true;
         }
 
+        /* Elegimos el siguiente nodo */
         if (comparison < 0)
             nodeID = node.left;
         else
             nodeID = node.right;
     }
+
+    /* No encontramos la clave */
+    *nodeIDOrDataOffset = lastNodeID;
 
     fclose(f);
     return false;
