@@ -1,24 +1,27 @@
-CC = gcc -g
-CFLAGS = -Wall -Wextra -pedantic -ansi
-# LDLIBS = -lodbc
 
-# recompile if this header changes
-HEADERS = utils.h
+CC = gcc
+CFLAGS = -g -Wall -Wextra -pedantic -ansi
+
+HEADERS = utils.h tester.h
 
 EXE = tester
-OBJ = $(EXE).o utils.o checkUtils.o checkCreateTable.o checkReplaceExtensionByIdx.o \
-checkCreateIndex.o checkPrint.o checkFindKey.o checkAddIndexEntry.o
-#all : $(EXE)
 
+OBJ = tester.o utils.o checkUtils.o checkCreateTable.o \
+      checkReplaceExtensionByIdx.o checkCreateIndex.o \
+      checkPrint.o checkFindKey.o
+
+all: $(EXE)
+
+utils.o: utilstemplate.c $(HEADERS)
+	@echo Compiling $<...
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 %.o: %.c $(HEADERS)
 	@echo Compiling $<...
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$EXE: $(DEPS) $(OBJ)
-	$(CC) -o $(EXE) $(OBJ) $(LDLIBS)
+$(EXE): $(OBJ)
+	$(CC) -o $(EXE) $(OBJ)
 
-clean :
+clean:
 	rm -f *.o core $(EXE)
-
-
