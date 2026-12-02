@@ -8,8 +8,7 @@ EXE = tester
 
 OBJ = tester.o utils.o checkUtils.o checkCreateTable.o \
       checkReplaceExtensionByIdx.o checkCreateIndex.o \
-      checkPrint.o checkFindKey.o
-
+      checkPrint.o checkFindKey.o checkAddIndexEntry.o
 all: $(EXE)
 
 utils.o: utilstemplate.c $(HEADERS)

@@ -354,8 +354,8 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName)
         /* Leemos el nodo padre */
         position = INDEX_HEADER_SIZE + (long) parent * sizeof(Node);
 
-        if (fseek(f, position, SEEK_SET) != 0 ||
-            fread(&parentNode, sizeof(Node), 1, f) != 1) {
+        if (fseek(f, position + PK_SIZE, SEEK_SET) != 0 ||
+            fread(&nextDeleted, sizeof(int), 1, f) != 1) {
             fclose(f);
             return false;
         }
