@@ -1,6 +1,4 @@
-/*
-// Created by roberto on 30/8/20.
-*/
+
 #include "tester.h"
 
 void checkAddIndexEntry(const char * indexName)
