@@ -1,151 +1,177 @@
+
 #include "utils.h"
+#include <limits.h>
 
-int no_deleted_registers = NO_DELETED_REGISTERS;
+/* Cambia la extension del fichero por .idx */
+void replaceExtensionByIdx(const char *fileName, char *indexName)
+{
+    char *dot;
+    char *slash;
 
-void replaceExtensionByIdx(const char * fileName, char * indexName){
-    int i;
+    if (fileName == NULL || indexName == NULL)
+        return;
 
     strcpy(indexName, fileName);
 
-    for ( i = 0; indexName[i] != '\0'; i++)
-    {
-        if (indexName[i] == '.')
-        {
-            indexName[i]='\0';
-            break;
-        }
-    }
+    dot = strrchr(indexName, '.');
+    slash = strrchr(indexName, '/');
 
-    trcat(indexName, ".idx");
+    /* Solo quitamos la extension si esta despues de la ultima barra */
+    if (dot != NULL && (slash == NULL || dot > slash))
+        *dot = '\0';
+
+    strcat(indexName, ".idx");
 }
 
-bool createTable(const char * tableName) {
+
+/* Crea la tabla y su fichero de indice */
+bool createTable(const char *tableName)
+{
     FILE *f;
-    int deleted = -1;
-    char indexname[INDEX_NAME_SIZE];
+    int deleted = NO_DELETED_REGISTERS;
+    char indexName[INDEX_NAME_SIZE];
 
-    /*abre fichero datos*/
-    f=fopen(tableName, "rb");
+    if (tableName == NULL)
+        return false;
 
-    /*si no, lo crea, con cabezera -1 que indica que está vacio*/
-    if(!f) {
-        f=fopen(tableName, "wb");
-        if (!f)
+    /* Comprobamos si la tabla ya existe */
+    f = fopen(tableName, "rb");
+
+    if (f == NULL) {
+        /* Si no existe, la creamos */
+        f = fopen(tableName, "wb");
+
+        if (f == NULL)
             return false;
 
+        /* Escribimos la cabecera */
         if (fwrite(&deleted, sizeof(int), 1, f) != 1) {
             fclose(f);
             return false;
         }
+
+        if (fclose(f) != 0)
+            return false;
+    }
+    else {
         fclose(f);
     }
-    else
-        fclose(f);
 
-    /*aqui crea nombre fichero indice*/
-    replaceExtensionByIdx(tableName, indexname);
+    /* Obtenemos el nombre del fichero de indice */
+    replaceExtensionByIdx(tableName, indexName);
 
-    /*si es necesario crea el indice*/
-    if (!createIndex(indexname))
-    {
+    /* Creamos el indice */
+    if (!createIndex(indexName))
         return false;
-    }
 
     return true;
 }
 
-bool createIndex(const char *indexName) {
+
+/* Crea el fichero de indice */
+bool createIndex(const char *indexName)
+{
     FILE *f;
     int header[2];
 
-    if(!indexName){
-	    return false;
-    }
+    if (indexName == NULL)
+        return false;
 
+    /* Si ya existe, no lo volvemos a crear */
     f = fopen(indexName, "rb");
-    if(f){
-	    fclose(f);
-	    return true;
+
+    if (f != NULL) {
+        fclose(f);
+        return true;
     }
 
     f = fopen(indexName, "wb");
-    if(!f){
-	    return false;
-    }
 
+    if (f == NULL)
+        return false;
+
+    /* Raiz y primer nodo borrado empiezan en -1 */
     header[0] = NO_DELETED_REGISTERS;
     header[1] = NO_DELETED_REGISTERS;
-    
-    if(fwrite(header, sizeof(int), 2, f) != 2){
-	    fclose(f);
-	    return false;
+
+    if (fwrite(header, sizeof(int), 2, f) != 2) {
+        fclose(f);
+        return false;
     }
 
-    if(fclose(f) != 0){
-	    return false;
-    }
-
+    if (fclose(f) != 0)
+        return false;
 
     return true;
 }
 
-void printnode(size_t _level, size_t level, FILE * indexFileHandler, int node_id, char side) {
+
+/* Imprime recursivamente un nodo y sus hijos */
+void printnode(size_t _level, size_t level, FILE *indexFileHandler,
+               int node_id, char side)
+{
     Node node;
     size_t i;
+    long position;
 
     if (node_id == NO_DELETED_REGISTERS || _level > level)
         return;
 
-    if (fseek(indexFileHandler, INDEX_HEADER_SIZE + (long) node_id * sizeof(Node), SEEK_SET) != 0 ||
-        fread(&node, sizeof(Node), 1, indexFileHandler) != 1)
+    /* Calculamos la posicion del nodo en el fichero */
+    position = INDEX_HEADER_SIZE + (long) node_id * sizeof(Node);
+
+    if (fseek(indexFileHandler, position, SEEK_SET) != 0)
         return;
 
+    if (fread(&node, sizeof(Node), 1, indexFileHandler) != 1)
+        return;
+
+    /* La raiz no lleva l ni r */
     if (_level > 0) {
         for (i = 0; i < 4 * _level - 3; i++)
             printf(" ");
+
         printf("%c ", side);
     }
 
-    printf("%.*s (%d): %d\n", PK_SIZE, node.book_id, node_id, node.offset);
+    printf("%.*s (%d): %d\n",
+           PK_SIZE, node.book_id, node_id, node.offset);
 
+    /* Recorrido en preorden: primero izquierda y despues derecha */
     printnode(_level + 1, level, indexFileHandler, node.left, 'l');
     printnode(_level + 1, level, indexFileHandler, node.right, 'r');
 }
 
-void printTree(size_t level, const char * indexName)
+
+/* Imprime el arbol del indice */
+void printTree(size_t level, const char *indexName)
 {
     FILE *f;
     int root;
-    int deleted;
 
-    f=fopen(indexName, "rb");
-    if (!f)
+    if (indexName == NULL)
         return;
-        
-    /*obtiene del indice la cabecera*/
-    if(fread(&root, sizeof(int), 1, f) != 1){
-        fclose(f);
+
+    f = fopen(indexName, "rb");
+
+    if (f == NULL)
         return;
-    }
-    if(fread(&deleted, sizeof(int), 1, f) != 1){
+
+    /* Leemos la raiz de la cabecera */
+    if (fread(&root, sizeof(int), 1, f) != 1) {
         fclose(f);
         return;
     }
 
-    /*si esta vacio no imprime nada*/
-    if (root == -1)
-    {
-        fclose(f);
-        return;
-    }
-    else /*sino imprime nodos*/
-    {
-        printnode(0 , level, f, root, NULL);
-        fclose(f);
-    }
-    
+    /* Si la raiz es -1, el arbol esta vacio */
+    if (root != NO_DELETED_REGISTERS)
+        printnode(0, level, f, root, '\0');
+
+    fclose(f);
 }
 
+
+/* Busca una clave en el arbol */
 bool findKey(const char *book_id, const char *indexName,
              int *nodeIDOrDataOffset)
 {
@@ -154,17 +180,19 @@ bool findKey(const char *book_id, const char *indexName,
     int firstDeleted;
     int nodeID;
     int lastNodeID;
-    int i;
     int comparison;
+    long position;
     Node node;
 
-    if (!book_id || !indexName || !nodeIDOrDataOffset)
+    if (book_id == NULL || indexName == NULL ||
+        nodeIDOrDataOffset == NULL)
         return false;
 
     *nodeIDOrDataOffset = NO_DELETED_REGISTERS;
 
     f = fopen(indexName, "rb");
-    if (!f)
+
+    if (f == NULL)
         return false;
 
     /* Leemos la cabecera */
@@ -177,7 +205,7 @@ bool findKey(const char *book_id, const char *indexName,
     nodeID = root;
     lastNodeID = NO_DELETED_REGISTERS;
 
-    /* Buscamos mientras haya nodos que visitar */
+    /* Recorremos el arbol */
     while (nodeID != NO_DELETED_REGISTERS) {
 
         if (nodeID < 0) {
@@ -187,156 +215,181 @@ bool findKey(const char *book_id, const char *indexName,
 
         lastNodeID = nodeID;
 
-        /* Volvemos al principio del fichero */
-        rewind(f);
+        /* Calculamos donde empieza el nodo */
+        position = INDEX_HEADER_SIZE + (long) nodeID * sizeof(Node);
 
-        /* Saltamos la cabecera */
-        if (fread(&root, sizeof(int), 1, f) != 1 ||
-            fread(&firstDeleted, sizeof(int), 1, f) != 1) {
+        if (fseek(f, position, SEEK_SET) != 0) {
             fclose(f);
             return false;
         }
 
-        /* Leemos hasta llegar al nodo */
-        for (i = 0; i <= nodeID; i++) {
-            if (fread(&node, sizeof(Node), 1, f) != 1) {
-                fclose(f);
-                return false;
-            }
+        if (fread(&node, sizeof(Node), 1, f) != 1) {
+            fclose(f);
+            return false;
         }
 
         /* Comparamos las claves */
-        comparison = 0;
-        i = 0;
+        comparison = memcmp(book_id, node.book_id, PK_SIZE);
 
-        while (i < PK_SIZE && comparison == 0) {
-            if (book_id[i] < node.book_id[i])
-                comparison = -1;
-            else if (book_id[i] > node.book_id[i])
-                comparison = 1;
-
-            i++;
-        }
-
-        /* Hemos encontrado la clave */
         if (comparison == 0) {
+            /* Hemos encontrado el libro */
             *nodeIDOrDataOffset = node.offset;
             fclose(f);
             return true;
         }
 
-        /* Elegimos el siguiente nodo */
         if (comparison < 0)
             nodeID = node.left;
         else
             nodeID = node.right;
     }
 
-    /* No hemos encontrado la clave */
+    /* No se ha encontrado: devolvemos el ultimo nodo visitado */
     *nodeIDOrDataOffset = lastNodeID;
 
     fclose(f);
     return false;
 }
 
-bool addIndexEntry(char * book_id,  int bookOffset, char const * indexName) {
+
+/* Inserta un nuevo nodo en el arbol */
+bool addIndexEntry(char *book_id, int bookOffset, const char *indexName)
+{
     FILE *f;
     int header[2];
     int parent;
     int newID;
-    int i;
+    int nextDeleted;
+    int comparison;
     long size;
+    long position;
     Node node;
-    Node other;
+    Node parentNode;
 
-    if (!book_id || !indexName)
+    if (book_id == NULL || indexName == NULL)
         return false;
 
+    /* Buscamos la clave para comprobar que no existe */
     if (findKey(book_id, indexName, &parent))
         return false;
 
     f = fopen(indexName, "rb+");
-    if (!f)
+
+    if (f == NULL)
         return false;
 
+    /* Leemos la cabecera */
     if (fread(header, sizeof(int), 2, f) != 2) {
         fclose(f);
         return false;
     }
 
-    if (parent == NO_DELETED_REGISTERS && header[0] != NO_DELETED_REGISTERS) {
-        fclose(f);
-        return false;
-    }
+    /*
+     * Si parent es -1 y la raiz tambien es -1,
+     * el arbol esta vacio.
+     */
 
+    /* Comprobamos si hay nodos borrados */
     if (header[1] != NO_DELETED_REGISTERS) {
+
         newID = header[1];
-        if (fseek(f, INDEX_HEADER_SIZE + (long) newID * sizeof(Node), SEEK_SET) != 0 ||
-            fread(&other, sizeof(Node), 1, f) != 1) {
+
+        position = INDEX_HEADER_SIZE + (long) newID * sizeof(Node);
+
+        if (fseek(f, position, SEEK_SET) != 0) {
             fclose(f);
             return false;
         }
-        header[1] = other.left;
-    } else {
+
+        /*
+         * El primer entero del nodo borrado contiene
+         * el identificador del siguiente nodo borrado.
+         */
+        if (fread(&nextDeleted, sizeof(int), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
+
+        header[1] = nextDeleted;
+    }
+    else {
+        /* Si no hay nodos borrados, añadimos al final */
         if (fseek(f, 0, SEEK_END) != 0) {
             fclose(f);
             return false;
         }
+
         size = ftell(f);
+
         if (size < INDEX_HEADER_SIZE) {
             fclose(f);
             return false;
         }
+
         newID = (int) ((size - INDEX_HEADER_SIZE) / sizeof(Node));
     }
 
-    for (i = 0; i < PK_SIZE; i++)
-        node.book_id[i] = book_id[i];
+    /* Preparamos el nuevo nodo */
+    memcpy(node.book_id, book_id, PK_SIZE);
+
     node.left = NO_DELETED_REGISTERS;
     node.right = NO_DELETED_REGISTERS;
     node.parent = parent;
     node.offset = bookOffset;
 
-    if (fseek(f, INDEX_HEADER_SIZE + (long) newID * sizeof(Node), SEEK_SET) != 0 ||
+    /* Escribimos el nuevo nodo */
+    position = INDEX_HEADER_SIZE + (long) newID * sizeof(Node);
+
+    if (fseek(f, position, SEEK_SET) != 0 ||
         fwrite(&node, sizeof(Node), 1, f) != 1) {
         fclose(f);
         return false;
     }
 
+    /* Si no tiene padre, el nuevo nodo es la raiz */
     if (parent == NO_DELETED_REGISTERS) {
         header[0] = newID;
-    } else {
-        if (fseek(f, INDEX_HEADER_SIZE + (long) parent * sizeof(Node), SEEK_SET) != 0 ||
-            fread(&other, sizeof(Node), 1, f) != 1) {
+    }
+    else {
+        /* Leemos el nodo padre */
+        position = INDEX_HEADER_SIZE + (long) parent * sizeof(Node);
+
+        if (fseek(f, position, SEEK_SET) != 0 ||
+            fread(&parentNode, sizeof(Node), 1, f) != 1) {
             fclose(f);
             return false;
         }
 
-        i = 0;
-        while (i < PK_SIZE - 1 && book_id[i] == other.book_id[i])
-            i++;
+        comparison = memcmp(book_id, parentNode.book_id, PK_SIZE);
 
-        if (book_id[i] < other.book_id[i])
-            other.left = newID;
+        if (comparison < 0)
+            parentNode.left = newID;
         else
-            other.right = newID;
+            parentNode.right = newID;
 
-        if (fseek(f, INDEX_HEADER_SIZE + (long) parent * sizeof(Node), SEEK_SET) != 0 ||
-            fwrite(&other, sizeof(Node), 1, f) != 1) {
+        /* Actualizamos el nodo padre */
+        if (fseek(f, position, SEEK_SET) != 0 ||
+            fwrite(&parentNode, sizeof(Node), 1, f) != 1) {
             fclose(f);
             return false;
         }
     }
 
+    /* Actualizamos la cabecera del indice */
     if (fseek(f, 0, SEEK_SET) != 0 ||
         fwrite(header, sizeof(int), 2, f) != 2) {
         fclose(f);
         return false;
     }
 
-    return fclose(f) == 0;
+    if (fclose(f) != 0)
+        return false;
+
+    return true;
 }
 
+
+/* Inserta un libro en la tabla y en el indice */
 bool addTableEntry(Book *book, const char *dataName,
                    const char *indexName)
 {
@@ -344,12 +397,14 @@ bool addTableEntry(Book *book, const char *dataName,
     int nodeIDOrDataOffset;
     int firstDeleted;
     int nextDeleted;
+    int oldTitleLen;
     int lenTitle;
     int bookOffset;
-    char c;
-    int i;
+    long position;
+    long fileSize;
 
-    if (!book || !dataName || !indexName || !book->title)
+    if (book == NULL || dataName == NULL ||
+        indexName == NULL || book->title == NULL)
         return false;
 
     /* Comprobamos si el libro ya existe */
@@ -357,97 +412,105 @@ bool addTableEntry(Book *book, const char *dataName,
         return false;
 
     lenTitle = (int) strlen(book->title);
-    book->title_len = (size_t) lenTitle;
 
-    /* Abrimos el fichero de datos */
-    f = fopen(dataName, "rb+");
-    if (!f)
+    if ((size_t) lenTitle != strlen(book->title))
         return false;
 
-    /* Leemos la cabecera */
+    book->title_len = (size_t) lenTitle;
+
+    f = fopen(dataName, "rb+");
+
+    if (f == NULL)
+        return false;
+
+    /* Leemos la cabecera de la tabla */
     if (fread(&firstDeleted, sizeof(int), 1, f) != 1) {
         fclose(f);
         return false;
     }
 
-    /* Si hay registros borrados */
+    bookOffset = NO_DELETED_REGISTERS;
+
+    /*
+     * Si hay registros borrados, comprobamos si el primero
+     * tiene espacio suficiente para el nuevo libro.
+     */
     if (firstDeleted != NO_DELETED_REGISTERS) {
 
-        bookOffset = firstDeleted;
+        position = firstDeleted;
 
-        /* Llegamos al primer registro borrado */
-        rewind(f);
+        if (fseek(f, position, SEEK_SET) != 0 ||
+            fread(&nextDeleted, sizeof(int), 1, f) != 1 ||
+            fread(&oldTitleLen, sizeof(int), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
 
-        for (i = 0; i < bookOffset; i++) {
-            if (fread(&c, sizeof(char), 1, f) != 1) {
+        /*
+         * Solo reutilizamos el hueco si el titulo nuevo
+         * no ocupa mas que el titulo anterior.
+         */
+        if (lenTitle <= oldTitleLen) {
+            bookOffset = firstDeleted;
+
+            /* Quitamos ese registro de la lista de borrados */
+            if (fseek(f, 0, SEEK_SET) != 0 ||
+                fwrite(&nextDeleted, sizeof(int), 1, f) != 1) {
                 fclose(f);
                 return false;
             }
         }
-
-        /* Leemos el siguiente registro borrado */
-        if (fread(&nextDeleted, sizeof(int), 1, f) != 1) {
-            fclose(f);
-            return false;
-        }
-
-        /* Actualizamos la cabecera */
-        rewind(f);
-
-        if (fwrite(&nextDeleted, sizeof(int), 1, f) != 1) {
-            fclose(f);
-            return false;
-        }
-
-    } else {
-
-        /* Si no hay registros borrados, calculamos el final */
-        bookOffset = sizeof(int);
-
-        rewind(f);
-
-        if (fread(&firstDeleted, sizeof(int), 1, f) != 1) {
-            fclose(f);
-            return false;
-        }
-
-        while (fread(&c, sizeof(char), 1, f) == 1)
-            bookOffset++;
     }
 
-    /* Nos situamos donde vamos a escribir */
-    rewind(f);
+    /* Si no hemos reutilizado un hueco, escribimos al final */
+    if (bookOffset == NO_DELETED_REGISTERS) {
 
-    for (i = 0; i < bookOffset; i++) {
-        if (fread(&c, sizeof(char), 1, f) != 1) {
+        if (fseek(f, 0, SEEK_END) != 0) {
             fclose(f);
             return false;
         }
+
+        fileSize = ftell(f);
+
+        if (fileSize < DATA_HEADER_SIZE || fileSize > INT_MAX) {
+            fclose(f);
+            return false;
+        }
+
+        bookOffset = (int) fileSize;
     }
 
-    /* Escribimos el identificador */
+    /* Nos colocamos en el comienzo del registro */
+    if (fseek(f, bookOffset, SEEK_SET) != 0) {
+        fclose(f);
+        return false;
+    }
+
+    /* Escribimos la clave */
     if (fwrite(book->book_id, sizeof(char), PK_SIZE, f) != PK_SIZE) {
         fclose(f);
         return false;
     }
 
-    /* Escribimos la longitud del título */
+    /* Escribimos la longitud del titulo */
     if (fwrite(&lenTitle, sizeof(int), 1, f) != 1) {
         fclose(f);
         return false;
     }
 
-    /* Escribimos el título */
+    /* Escribimos el titulo */
     if (fwrite(book->title, sizeof(char), (size_t) lenTitle, f)
         != (size_t) lenTitle) {
         fclose(f);
         return false;
     }
 
-    fclose(f);
+    if (fclose(f) != 0)
+        return false;
 
-    /* Añadir la entrada al índice */
-    /* Se completará cuando esté implementada addIndexEntry */
+    /* Añadimos el libro al indice */
+    if (!addIndexEntry(book->book_id, bookOffset, indexName))
+        return false;
 
     return true;
 }
