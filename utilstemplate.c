@@ -90,9 +90,26 @@ bool createIndex(const char *indexName) {
 }
 
 void printnode(size_t _level, size_t level, FILE * indexFileHandler, int node_id, char side) {
+    Node node;
+    size_t i;
 
+    if (node_id == NO_DELETED_REGISTERS || _level > level)
+        return;
 
-    return;
+    if (fseek(indexFileHandler, INDEX_HEADER_SIZE + (long) node_id * sizeof(Node), SEEK_SET) != 0 ||
+        fread(&node, sizeof(Node), 1, indexFileHandler) != 1)
+        return;
+
+    if (_level > 0) {
+        for (i = 0; i < 4 * _level - 3; i++)
+            printf(" ");
+        printf("%c ", side);
+    }
+
+    printf("%.*s (%d): %d\n", PK_SIZE, node.book_id, node_id, node.offset);
+
+    printnode(_level + 1, level, indexFileHandler, node.left, 'l');
+    printnode(_level + 1, level, indexFileHandler, node.right, 'r');
 }
 
 void printTree(size_t level, const char * indexName)
@@ -223,9 +240,102 @@ bool findKey(const char *book_id, const char *indexName,
 }
 
 bool addIndexEntry(char * book_id,  int bookOffset, char const * indexName) {
-    return true;
-}
+    FILE *f;
+    int header[2];
+    int parent;
+    int newID;
+    int i;
+    long size;
+    Node node;
+    Node other;
 
+    if (!book_id || !indexName)
+        return false;
+
+    if (findKey(book_id, indexName, &parent))
+        return false;
+
+    f = fopen(indexName, "rb+");
+    if (!f)
+        return false;
+
+    if (fread(header, sizeof(int), 2, f) != 2) {
+        fclose(f);
+        return false;
+    }
+
+    if (parent == NO_DELETED_REGISTERS && header[0] != NO_DELETED_REGISTERS) {
+        fclose(f);
+        return false;
+    }
+
+    if (header[1] != NO_DELETED_REGISTERS) {
+        newID = header[1];
+        if (fseek(f, INDEX_HEADER_SIZE + (long) newID * sizeof(Node), SEEK_SET) != 0 ||
+            fread(&other, sizeof(Node), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
+        header[1] = other.left;
+    } else {
+        if (fseek(f, 0, SEEK_END) != 0) {
+            fclose(f);
+            return false;
+        }
+        size = ftell(f);
+        if (size < INDEX_HEADER_SIZE) {
+            fclose(f);
+            return false;
+        }
+        newID = (int) ((size - INDEX_HEADER_SIZE) / sizeof(Node));
+    }
+
+    for (i = 0; i < PK_SIZE; i++)
+        node.book_id[i] = book_id[i];
+    node.left = NO_DELETED_REGISTERS;
+    node.right = NO_DELETED_REGISTERS;
+    node.parent = parent;
+    node.offset = bookOffset;
+
+    if (fseek(f, INDEX_HEADER_SIZE + (long) newID * sizeof(Node), SEEK_SET) != 0 ||
+        fwrite(&node, sizeof(Node), 1, f) != 1) {
+        fclose(f);
+        return false;
+    }
+
+    if (parent == NO_DELETED_REGISTERS) {
+        header[0] = newID;
+    } else {
+        if (fseek(f, INDEX_HEADER_SIZE + (long) parent * sizeof(Node), SEEK_SET) != 0 ||
+            fread(&other, sizeof(Node), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
+
+        i = 0;
+        while (i < PK_SIZE - 1 && book_id[i] == other.book_id[i])
+            i++;
+
+        if (book_id[i] < other.book_id[i])
+            other.left = newID;
+        else
+            other.right = newID;
+
+        if (fseek(f, INDEX_HEADER_SIZE + (long) parent * sizeof(Node), SEEK_SET) != 0 ||
+            fwrite(&other, sizeof(Node), 1, f) != 1) {
+            fclose(f);
+            return false;
+        }
+    }
+
+    if (fseek(f, 0, SEEK_SET) != 0 ||
+        fwrite(header, sizeof(int), 2, f) != 2) {
+        fclose(f);
+        return false;
+    }
+
+    return fclose(f) == 0;
+}
 
 bool addTableEntry(Book *book, const char *dataName,
                    const char *indexName)
