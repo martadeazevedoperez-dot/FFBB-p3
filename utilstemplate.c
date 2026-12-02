@@ -274,7 +274,6 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName)
         return false;
 
     f = fopen(indexName, "rb+");
-
     if (f == NULL)
         return false;
 
@@ -284,28 +283,15 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName)
         return false;
     }
 
-    /*
-     * Si parent es -1 y la raiz tambien es -1,
-     * el arbol esta vacio.
-     */
-
     /* Comprobamos si hay nodos borrados */
     if (header[1] != NO_DELETED_REGISTERS) {
-
         newID = header[1];
 
         position = INDEX_HEADER_SIZE + (long) newID * sizeof(Node);
 
-        if (fseek(f, position, SEEK_SET) != 0) {
-            fclose(f);
-            return false;
-        }
-
-        /*
-         * El primer entero del nodo borrado contiene
-         * el identificador del siguiente nodo borrado.
-         */
-        if (fread(&nextDeleted, sizeof(int), 1, f) != 1) {
+        /* Leemos el siguiente nodo borrado (campo left) */
+        if (fseek(f, position + PK_SIZE, SEEK_SET) != 0 ||
+            fread(&nextDeleted, sizeof(int), 1, f) != 1) {
             fclose(f);
             return false;
         }
@@ -331,7 +317,6 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName)
 
     /* Preparamos el nuevo nodo */
     memcpy(node.book_id, book_id, PK_SIZE);
-
     node.left = NO_DELETED_REGISTERS;
     node.right = NO_DELETED_REGISTERS;
     node.parent = parent;
@@ -354,8 +339,8 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName)
         /* Leemos el nodo padre */
         position = INDEX_HEADER_SIZE + (long) parent * sizeof(Node);
 
-        if (fseek(f, position + PK_SIZE, SEEK_SET) != 0 ||
-            fread(&nextDeleted, sizeof(int), 1, f) != 1) {
+        if (fseek(f, position, SEEK_SET) != 0 ||
+            fread(&parentNode, sizeof(Node), 1, f) != 1) {
             fclose(f);
             return false;
         }
@@ -387,7 +372,6 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName)
 
     return true;
 }
-
 
 /* Inserta un libro en la tabla y en el indice */
 bool addTableEntry(Book *book, const char *dataName,
