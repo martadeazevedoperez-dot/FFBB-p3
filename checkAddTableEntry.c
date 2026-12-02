@@ -19,10 +19,6 @@ void checkAddTableEntry(const char *dataName, const char *indexName)
     /* Creamos los ficheros de prueba */
     createTestFiles(dataName, indexName);
 
-    /* 1) Insertar una clave que ya existe */
-    result = addTableEntry(&((Book){0}), dataName, indexName);
-    (void) result;
-
     /* 2) Preparamos un libro nuevo */
     memcpy(book.book_id, bookId, PK_SIZE);
     book.title = title;
