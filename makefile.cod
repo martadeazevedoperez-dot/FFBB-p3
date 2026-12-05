@@ -1,0 +1,21 @@
+
+CC = gcc
+CFLAGS = -g -Wall -Wextra -pedantic -ansi
+
+EXE = database
+
+OBJ = main.o utilstemplate.o
+
+all: $(EXE)
+
+main.o: main.c utils.h
+	$(CC) $(CFLAGS) -c -o main.o main.c
+
+utilstemplate.o: utilstemplate.c utils.h
+	$(CC) $(CFLAGS) -c -o utilstemplate.o utilstemplate.c
+
+$(EXE): $(OBJ)
+	$(CC) -o $(EXE) $(OBJ)
+
+clean:
+	rm -f *.o database

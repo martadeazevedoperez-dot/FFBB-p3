@@ -164,8 +164,12 @@ void printTree(size_t level, const char *indexName)
     }
 
     /* Si la raiz es -1, el arbol esta vacio */
-    if (root != NO_DELETED_REGISTERS)
+    if (root == NO_DELETED_REGISTERS) {
+        printf("Tree is empty\n");
+    }
+    else {
         printnode(0, level, f, root, '\0');
+    }
 
     fclose(f);
 }

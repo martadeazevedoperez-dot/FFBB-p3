@@ -21,7 +21,7 @@ int main(void)
     char indexName[INDEX_NAME_SIZE];
     char newTableName[INDEX_NAME_SIZE];
     char newIndexName[INDEX_NAME_SIZE];
-    char bookId[PK_SIZE + 1];
+    char bookId[1024];
     char title[1024];
 
     Book book;
