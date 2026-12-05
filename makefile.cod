@@ -1,10 +1,11 @@
-
 CC = gcc
 CFLAGS = -g -Wall -Wextra -pedantic -ansi
 
 EXE = database
 
 OBJ = main.o utilstemplate.o
+
+.PHONY: all run clean
 
 all: $(EXE)
 
@@ -17,5 +18,8 @@ utilstemplate.o: utilstemplate.c utils.h
 $(EXE): $(OBJ)
 	$(CC) -o $(EXE) $(OBJ)
 
+run: $(EXE)
+	./$(EXE)
+
 clean:
-	rm -f *.o database
+	rm -f main.o utilstemplate.o database
