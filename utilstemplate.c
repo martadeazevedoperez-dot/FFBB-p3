@@ -373,6 +373,7 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName)
     return true;
 }
 
+
 /* Inserta un libro en la tabla y en el indice */
 bool addTableEntry(Book *book, const char *dataName,
                    const char *indexName)
@@ -380,6 +381,8 @@ bool addTableEntry(Book *book, const char *dataName,
     FILE *f;
     int nodeIDOrDataOffset;
     int firstDeleted;
+    int currentDeleted;
+    int previousDeleted;
     int nextDeleted;
     int oldTitleLen;
     int lenTitle;
@@ -414,14 +417,13 @@ bool addTableEntry(Book *book, const char *dataName,
     }
 
     bookOffset = NO_DELETED_REGISTERS;
+    currentDeleted = firstDeleted;
+    previousDeleted = NO_DELETED_REGISTERS;
 
-    /*
-     * Si hay registros borrados, comprobamos si el primero
-     * tiene espacio suficiente para el nuevo libro.
-     */
-    if (firstDeleted != NO_DELETED_REGISTERS) {
+    /* Recorremos la lista de registros borrados hasta encontrar uno con espacio suficiente.*/
+    while (currentDeleted != NO_DELETED_REGISTERS) {
 
-        position = firstDeleted;
+        position = currentDeleted;
 
         if (fseek(f, position, SEEK_SET) != 0 ||
             fread(&nextDeleted, sizeof(int), 1, f) != 1 ||
@@ -430,23 +432,40 @@ bool addTableEntry(Book *book, const char *dataName,
             return false;
         }
 
-        /*
-         * Solo reutilizamos el hueco si el titulo nuevo
-         * no ocupa mas que el titulo anterior.
-         */
+        /* Comprobamos si el hueco tiene espacio suficiente */
         if (lenTitle <= oldTitleLen) {
-            bookOffset = firstDeleted;
 
-            /* Quitamos ese registro de la lista de borrados */
-            if (fseek(f, 0, SEEK_SET) != 0 ||
-                fwrite(&nextDeleted, sizeof(int), 1, f) != 1) {
-                fclose(f);
-                return false;
+            bookOffset = currentDeleted;
+
+            /*Quitamos el registro reutilizado de la lista de registros borrados.*/
+            if (previousDeleted == NO_DELETED_REGISTERS) {
+
+                /* Era el primer registro de la lista */
+                if (fseek(f, 0, SEEK_SET) != 0 ||
+                    fwrite(&nextDeleted, sizeof(int), 1, f) != 1) {
+                    fclose(f);
+                    return false;
+                }
+
+            } else {
+
+                /* Era un registro intermedio o final */
+                if (fseek(f, previousDeleted, SEEK_SET) != 0 ||
+                    fwrite(&nextDeleted, sizeof(int), 1, f) != 1) {
+                    fclose(f);
+                    return false;
+                }
             }
+
+            break;
         }
+
+        /* Pasamos al siguiente registro borrado */
+        previousDeleted = currentDeleted;
+        currentDeleted = nextDeleted;
     }
 
-    /* Si no hemos reutilizado un hueco, escribimos al final */
+    /* Si no hay ningun hueco suficiente, escribimos al final */
     if (bookOffset == NO_DELETED_REGISTERS) {
 
         if (fseek(f, 0, SEEK_END) != 0) {
